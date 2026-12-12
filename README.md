@@ -105,6 +105,24 @@ Either way, **restart the host once** afterwards so the plugin loads and `dsh_re
 in the tool list.
 
 <a id="the-dsh_reboot-tool"></a>
+## When to call it (and when not to)
+
+The tool does not decide on its own whether a restart is a good idea; that judgement belongs to
+the caller. So make it explicitly, before calling:
+
+**Call it only when you have confirmed a restart is required** — you changed an MCP server
+implementation, a dsh plugin/profile, or dsh itself, and the change cannot take effect without
+a fresh host. dsh never hot-reloads an MCP server and does not respawn a killed one.
+
+**Do not call it because:**
+
+- a restart *might* help ("try restarting it")
+- one command failed and you have not found out why
+- you want to clear a transient error, a stuck tool, or a slow response
+- the user did not ask, and you cannot explain why a restart is needed
+
+If you are unsure, run `dryRun: true` first, report what you found, and let the user decide.
+
 ## The `dsh_reboot` tool
 
 | Parameter | Default | Meaning |
@@ -144,12 +162,20 @@ line so it spawns fresh children. One measured run took four processes down at o
 This is the least obvious part, and the one that caused the most trouble.
 
 **The tree kill would also kill the code performing the restart.** A helper spawned with
-`spawn(detached: true)` is still a **child** of dsh — `detached` only detaches the console, the
-parent link remains — so `taskkill /T` takes it down too. The result: dsh dies, the helper dies,
-**nothing starts a new host**, and the machine is left without a harness.
+`spawn(detached: true)` still dies with dsh, for **two independent reasons**:
 
-The fix is to create the helper through WMI, so its parent becomes **`WmiPrvSE.exe`**, outside
-dsh's tree:
+1. `detached` only detaches the console — the parent/child link remains, so `taskkill /T` ...
+   takes the helper down with the tree.
+2. **Windows job objects.** The harness runs inside a job object; children inherit it, and
+   closing the job kills every member regardless of parentage. Measured on a live host:
+   `IsProcessInJob` returns `true` for dsh itself and for most of its children. `detached`
+   does not leave the job.
+
+The result either way: dsh dies, the helper dies, **nothing starts a new host**, and the
+machine is left without a harness.
+
+The fix is to create the helper through WMI: its parent becomes **`WmiPrvSE.exe`**, which is
+outside dsh's tree **and**, crucially, the new process is created outside the job:
 
 ```powershell
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
