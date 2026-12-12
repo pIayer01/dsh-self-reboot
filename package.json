@@ -1,0 +1,50 @@
+{
+  "name": "dsh-self-reboot",
+  "version": "0.1.0",
+  "description": "Restart the DeepSeek Harness host from inside a conversation. PREREQUISITE: @deepseek-ai/dsh-session-auto-resume must be installed and enabled in the web profile - the tool refuses to reboot without it. Kills the host process tree (so MCP/tool implementations are replaced) and relaunches with the shell that originally launched it.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib",
+    "scripts",
+    "cordis.patch.yml",
+    "README.md",
+    "AGENTS.md",
+    "PROMPT.md",
+    "dsh-reboot.ps1",
+    "dsh-reboot.bat",
+    "install-posix.sh",
+    "LICENSE",
+    "README.zh.md"
+  ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "restart",
+    "reboot",
+    "plugin"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node test/fake-host.test.mjs",
+    "test:posix": "node test/posix-e2e.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pIayer01/dsh-self-reboot.git"
+  }
+}

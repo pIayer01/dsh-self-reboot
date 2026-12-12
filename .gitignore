@@ -1,0 +1,15 @@
+# dependencies
+node_modules/
+
+# logs / runtime output
+*.log
+*.tgz
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# local test scratch
+test/tmp/

@@ -1,0 +1,8 @@
+# dsh-self-reboot bundle patch: inserts the tool row into the profile.
+#
+# Install: copy this package into profiles/<name>/node_modules/ and add it to BOTH
+#   dependencies  and  dsh.profile.bundles  in profiles/<name>/package.json.
+# (`dsh plugin add` forwards to pnpm, which cannot resolve a local path on Windows.)
+- insert:
+    - id: dsh-self-reboot
+      name: 'dsh-self-reboot'
