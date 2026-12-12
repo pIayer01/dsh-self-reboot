@@ -120,6 +120,22 @@ POSIX 一行：`bash install-posix.sh`（只读自检，不会重启）。
 
 ---
 
+## 什么时候该调（什么时候不该）
+
+工具不替你判断"该不该重启"——那是调用方的事。所以调用前请**明确判断**：
+
+**只有确认必须重启时才调**：你改了 MCP server 实现、dsh 插件/profile、或 dsh 本身，
+而且不换新 host 这个改动就不可能生效（dsh 不会热重载 MCP server，也不会重新拉起被杀掉的那个）。
+
+**不要因为下面这些理由调用**：
+
+- 觉得"重启一下也许有用"
+- 一条命令失败了一次，还没查清原因
+- 想清掉临时错误、卡住的工具、或很慢的响应
+- 用户没要求，你也说不清为什么需要重启
+
+不确定就先 `dryRun: true`，把看到的结果告诉用户，让他决定。
+
 ## 工具 `dsh_reboot`
 
 | 参数 | 默认 | 说明 |
@@ -160,11 +176,16 @@ agent 会以为装上了新版本，实际还在跟旧实现对话。
 
 这是最反直觉的一点，也踩坑最多：
 
-**杀树会把执行重启的代码自己也杀掉。** helper 即使是 `spawn(detached: true)` 也照样被带走——
-`detached` 只是脱离控制台，**父子关系还在**，仍在进程树里。结果：dsh 死了、helper 也死了、
-**没人启动新 host**，只能人工恢复。
+**杀树会把执行重启的代码自己也杀掉。** helper 哪怕是 `spawn(detached: true)` 也逃不掉，**两个独立原因**：
 
-解法：用 WMI 创建 helper，父进程变成 **`WmiPrvSE.exe`**，不在 dsh 的树里。
+1. `detached` 只是脱离控制台，**父子关系还在**，`taskkill /T` 会把它连树带走。
+2. **Windows Job Object。** dsh 运行在一个 job 里，子进程会继承它；关闭 job 时成员全部被杀，
+   **与父子关系无关**。在运行中的宿主上实测：`IsProcessInJob` 对 dsh 本身和它大部分子进程都返回 `true`，
+   `detached` 不会让你离开 job。
+
+两种原因的结果一样：dsh 死了、helper 也死了、**没人启动新 host**，只能人工恢复。
+
+解法：用 WMI 创建 helper——父进程变成 **`WmiPrvSE.exe`**，既不在 dsh 的树里，**关键的是新进程是在 job 之外创建的**。
 
 ```powershell
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
