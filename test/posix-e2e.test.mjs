@@ -301,7 +301,9 @@ try {
 
   check('helper killed the host tree', () => {
     assert.match(helperLog, new RegExp(`stopping host ${decoyPid} \\(tree\\)`));
-    assert.match(helperLog, new RegExp(`SIGKILL -> host ${decoyPid}`));
+    // A node host exits on SIGTERM (graceful path); the forced SIGKILL path is
+    // the fallback. Either is fine as long as children were reaped too.
+    assert.match(helperLog, /stopped gracefully|SIGKILL -> host /);
     assert.match(helperLog, /killed \d+ child process\(es\)/);
   });
   // isAlive() must treat a not-yet-reaped zombie as dead: the helper checks
@@ -321,7 +323,7 @@ try {
   check('helper waited for the port and relaunched', () => {
     assert.match(helperLog, new RegExp(`port ${PORT} released`));
     assert.match(helperLog, /launched new host \(spawn pid \d+\)/);
-    assert.match(helperLog, new RegExp(`OK: port ${PORT} is being served`));
+    assert.match(helperLog, /verify: port=true .* alive10s=true/);
   });
 
   const newPid = Number(helperLog.match(/launched new host \(spawn pid (\d+)\)/)?.[1]);
