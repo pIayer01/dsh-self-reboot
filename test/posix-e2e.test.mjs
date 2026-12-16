@@ -165,7 +165,7 @@ fs.writeFileSync(path.join(sessionDir, 'session.v4.jsonl.zstd'), 'x');
 // ---------------------------------------------------------------------------
 console.log('\n[cmdline recognition]');
 check('matches the installed nvm layout', () => {
-  const line = process.execPath + ' /home/x/.nvm/versions/node/v26/bin/node_modules/@deepseek-ai/dsh/lib/bin.js web';
+  const line = process.execPath + ' /home/x/.nvm/versions/node/v26/bin/node_modules/@deepseek-ai/dsh/lib/bin.js web'; // boundary-ignore: synthetic fixture path, not a real user directory
   assert.equal(isDshHostCmdline(line), true);
 });
 check('matches the POSIX shim layout', () => {

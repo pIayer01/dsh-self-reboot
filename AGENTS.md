@@ -30,6 +30,17 @@
    不要用它清临时错误。不确定就先 `dryRun: true` 并问用户。
 8. **Windows 行为必须保持零变化**（用户明确要求，见 §11）。共享代码里的平台分支是**有意**的，不要"顺手简化"。
 
+### 四道门禁（拒绝不是失败）
+
+| 门禁 | 条件 | 不满足 |
+|---|---|---|
+| G1 目标 | 真 dsh node 进程（argv 位置匹配） | `no running dsh host found` |
+| G2 依赖 | auto-resume 在 deps + bundles | `MISSING` → 拒绝 |
+| G3 熔断 | 5 分钟内 < 3 次重启 | `circuit breaker ... refusing` |
+| G4 其他任务 | 无 job/子代理/定时/其他会话 | `REFUSING TO REBOOT: N other task(s)` |
+
+`force: true` 只覆盖 G3/G4。`dryRun` 会预告每一种拒绝（`WOULD REFUSE: ...`）。
+
 ## 4. 执行流程
 
 ```

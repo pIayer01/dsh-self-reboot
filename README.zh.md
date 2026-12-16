@@ -255,6 +255,62 @@ t=~10 读到标记 → 续接本会话 ✅
 
 ---
 
+## 非目标与已知限制
+
+**不做的事（有意为之）：**
+
+- **判断"该不该重启"** —— 那是调用方的事。
+- **跨会话协调** —— G4 会在有其他任务时拒绝，但不会协商或等待。
+- **回滚** —— 没有上一版快照。
+- **等当前回合说完** —— 阻塞是 auto-resume 的"回合被中断"规则要求的（见下）。
+
+**已知限制：**
+
+- **续接是尽力而为**：`auto-resume` 会拉起会话，但被打断的那次工具调用结果**未知**，调用方要自己重试或校验。
+- **续接标记是我们自己写的**：`session_auto_resume.json` 一旦改结构，续接会静默失效。
+- **找当前会话靠 mtime**：多个 workspace 同时活跃时可能选错。
+- **没有变更验证**：不检查新代码能不能加载（那是 `dsh-ankh-guard` 的事）。
+- **终端检测是个短名单**：VS Code 终端 / tmux 会回退到日志。
+- **逃出 job object 是 Windows 专属**（WMI）；POSIX 用 detached spawn。
+- **一个 DSH_HOME 一个 host**：标记和结果文件是按 home 存的。
+
+## 为什么调用会阻塞
+
+`dsh_reboot` 会一直阻塞到 host 死掉。这不是设计偏好，而是**被迫的**：
+
+`@deepseek-ai/dsh-session-auto-resume` 只续接**最后一个回合被中断**的会话。如果工具立刻返回、回合正常结束，
+host 之后才重启，那对话就彻底结束了。
+
+所以工具把回合**一直按住**，host 在调用中途被杀，回合被记成 `interrupted`，续接才会发生。
+**代价：调用方没法在同一个回合里把回复送出去。** 要说什么，请在调用前说完。
+
+## 一次重启做什么
+
+重启是一个事务，每个阶段都留下记录：
+
+1. **预检** —— 记录 exe/args/cwd/shell、auto-resume 状态，以及**杀掉之前** host 的直接子进程（MCP server 等）。
+2. **停止** —— 先温和（`taskkill` 不带 `/F`；POSIX 发 `SIGTERM`），再强杀。实际用了哪种方式会记下来（`stopMethod`）。
+3. **等端口** —— 等端口释放（`downtimeMs`）。
+4. **启动** —— 用原 exe/args/原 shell 拉起新 host。
+5. **验证** —— 三项都要通过：`portListening`（端口在听）+ `httpStatus`（HTTP 有响应：200 或 401）+ `aliveAfter10s`。失败会**重试一次**。
+6. **换代验证（swap）** —— 对比重启前后的子进程：不能有旧 pid 活着，新 host 必须有子进程。这才是"改过的 MCP/工具实现真的生效了"的证据，而不只是"端口回来了"。
+7. **记录** —— `~/.dsh/logs/dsh-reboot-last.json` 保存完整结果；下次 `dryRun` 会把它念出来。
+
+## 安全门禁
+
+重启前必须通过四道门禁。**拒绝不是失败——那是门禁在干活。**
+
+| 门禁 | 条件 | 不满足时 |
+|---|---|---|
+| **G1 · 目标可信** | 是真正的 dsh **node** 进程（入口脚本在 argv 位置，带同样命令行的 shell 包装不算） | `no running dsh host found` |
+| **G2 · 依赖就绪** | `@deepseek-ai/dsh-session-auto-resume` 同时出现在 `dependencies` 和 `dsh.profile.bundles` | `auto-resume: MISSING …` → 拒绝重启 |
+| **G3 · 重启熔断** | 最近 **5 分钟内少于 3 次**重启 | `circuit breaker: N reboots in the last 5 min (max 3) - refusing to restart; retry in ~Ns` |
+| **G4 · 其他任务** | 没有后台 job / 子代理 / 定时任务 / 其他会话正在跑 | `REFUSING TO REBOOT: N other task(s) running (job, subagent)` |
+
+`force: true` 只能越过 **G3 和 G4**。G1 没什么可重启的；G2 越过就会静默丢掉对话。
+
+`dryRun: true` 会预告每一种拒绝——计划末尾出现 `WOULD REFUSE: …` 就说明真跑会被拦。
+
 ## 平台与权限
 
 ### 平台支持状态

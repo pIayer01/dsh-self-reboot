@@ -238,6 +238,71 @@ the next host would have nothing to resume. The current session is located by sc
 `mtime`; the directory name is the session id.
 
 <a id="platforms-and-permissions"></a>
+## Non-goals & Limitations
+
+**Not goals (by design):**
+
+- **Deciding whether a restart is a good idea.** That judgement belongs to the caller.
+- **Coordinating across sessions.** G4 refuses when other work is running, but it does not negotiate or wait.
+- **Rolling back.** There is no previous-version snapshot.
+- **Waiting for the turn to finish.** Blocking is required by auto-resume's interrupted-turn rule (below).
+
+**Known limits:**
+
+- **Resume is best-effort.** `auto-resume` continues the session, but a tool call interrupted mid-flight has an **unknown** outcome — the caller must retry or verify it.
+- **We write the resume marker ourselves.** If `session_auto_resume.json` changes shape, resuming silently stops working.
+- **Finding the current session uses mtime.** Several workspaces active at once can pick the wrong one.
+- **No change validation.** We do not verify that the new code even loads — that is `dsh-ankh-guard`'s job.
+- **Terminal detection is a short list.** VS Code terminal / tmux fall back to the log.
+- **Job-object escape is Windows-only** (WMI). POSIX uses detached spawn.
+- **One host per DSH_HOME.** Marker and result files are per-home.
+
+## Why the call blocks
+
+`dsh_reboot` blocks until the host dies. This is not a design preference — it is required:
+
+`@deepseek-ai/dsh-session-auto-resume` only continues a session whose **last turn was interrupted**.
+If the tool returned immediately and the turn ended normally, the host would restart afterwards and
+the conversation would simply be over.
+
+So the tool holds the turn open, the host is killed mid-call, the turn is recorded as `interrupted`,
+and only then does the resume happen. **The cost: the caller cannot deliver a reply in the same turn.**
+Say what you need to say before calling.
+
+## What a reboot does
+
+A reboot is a transaction. Every phase records what it did:
+
+1. **Pre-flight** — record exe/args/cwd/shell, auto-resume state, and the host's direct
+   children (MCP servers and the like) **before** anything is killed.
+2. **Stop** — graceful first (`taskkill` without `/F`; `SIGTERM` on POSIX), then forced.
+   The method actually used is recorded (`stopMethod`).
+3. **Settle** — wait for the port to be released (`downtimeMs`).
+4. **Start** — relaunch with the same exe/args and the same shell.
+5. **Verify** — three checks that must all pass:
+   `portListening` (socket binds) + `httpStatus` (HTTP answers: 200 or 401) + `aliveAfter10s`.
+   On failure the launch is **retried once**.
+6. **Swap** — compare the host's children before vs. after. No old pid may have survived,
+   and the new host must have children. This is the proof that an edited MCP/tool
+   implementation actually took effect — not just "the port came back".
+7. **Record** — `~/.dsh/logs/dsh-reboot-last.json` holds the whole outcome; the next
+   `dryRun` prints it back.
+
+## Safety gates
+
+A reboot is refused unless four gates pass. **A refusal is not a failure — it is a gate doing its job.**
+
+| Gate | Condition | If it fails |
+|---|---|---|
+| **G1 · Target** | the process is a real dsh **node** host — the entry script sits in argv position, so a shell wrapper carrying the same command line does not count | `no running dsh host found` |
+| **G2 · Dependency** | `@deepseek-ai/dsh-session-auto-resume` appears in both `dependencies` and `dsh.profile.bundles` | `auto-resume: MISSING …` → reboot refused |
+| **G3 · Circuit breaker** | fewer than **3 reboots in the last 5 minutes** | `circuit breaker: N reboots in the last 5 min (max 3) - refusing to restart; retry in ~Ns` |
+| **G4 · Other work** | no background jobs, subagents, scheduled work, or other sessions mid-turn | `REFUSING TO REBOOT: N other task(s) running (job, subagent)` |
+
+`force: true` overrides **G3 and G4** only. G1 has nothing to restart; G2 would silently lose the conversation.
+
+`dryRun: true` predicts every refusal — the plan ends with `WOULD REFUSE: …` when a real call would be blocked.
+
 ## Platforms and permissions
 
 ### Platform support
