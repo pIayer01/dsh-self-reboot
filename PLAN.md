@@ -1,6 +1,6 @@
 # dsh-self-reboot — 改进方案（规划）
 
-> 状态：**阶段 1–4 已完成（待回填 public）**
+> 状态：**阶段 1–4 已完成，已回填 public（f15db0b，27 文件）**
 > 实验仓：`pIayer01/dsh-self-reboot-archive`（private）
 > 公开仓 `pIayer01/dsh-self-reboot` **冻结**，不回填直到方案落地
 
