@@ -13,3 +13,6 @@ Thumbs.db
 
 # local test scratch
 test/tmp/
+
+# internal planning notes (not part of the repo)
+PLAN.md
